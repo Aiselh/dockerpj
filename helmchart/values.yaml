@@ -1,0 +1,19 @@
+# service_type should be NodePort, ClusterIP, or LoadBalancer.
+service_type: ClusterIP
+replicas: 2
+
+pod:
+  image: demo-app
+  tag: local
+  pull_policy: IfNotPresent
+  target_port: 8080
+  port: 8080
+
+config:
+  # Injected into the container as env vars via the ConfigMap.
+  port: 8080
+
+ingress:
+  enabled: false
+  class_name: nginx
+  host: demo-app.local
