@@ -1,0 +1,3 @@
+# qa: two replicas, like production but internal only
+replicas: 2
+service_type: ClusterIP

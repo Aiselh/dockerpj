@@ -1,35 +1,66 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: apps/v1               # API group/version that defines Deployments
+kind: Deployment                  # the type of Kubernetes object
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "dockerpj-demo-app.labels" . | nindent 4 }}
+    {{- include "domainops.labels" . | nindent 4 }}
 spec:
   selector:
     matchLabels:
       app: {{ .Release.Name }}
   replicas: {{ .Values.replicas }}
-  template:
+  template:                       
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
-        {{- include "dockerpj-demo-app.labels" . | nindent 8 }}
+        {{- include "domainops.labels" . | nindent 8 }}
     spec:
+      # Only added when image_pull_secrets is set in values: the secret Kubernetes
+      # logs in with to pull the private image from Docker Hub
+      {{- with .Values.image_pull_secrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:            # pod-level security settings, applied to every container
+        runAsNonRoot: true
+        runAsUser: {{ .Values.pod.run_as_user }}     # run as domainuser's user id (10001)
+        runAsGroup: {{ .Values.pod.run_as_group }}   # and with group id 10001
+        seccompProfile:
+          type: RuntimeDefault    # block unusual system calls with the container runtime's default filter
       containers:
         - name: {{ .Release.Name }}
-          image: "{{ .Values.pod.image }}:{{ .Values.pod.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.pod.pull_policy }}
+          # Image to run: repository and tag from values; if the tag is empty, use appVersion from Chart.yaml
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          # Always = check the registry on every pod start (needed for a moving tag like latest)
+          imagePullPolicy: {{ .Values.image.pull_policy }}
           ports:
             - containerPort: {{ .Values.pod.target_port }}
           envFrom:
             - configMapRef:
                 name: {{ .Release.Name }}-cm
-          livenessProbe:
+          securityContext:
+            allowPrivilegeEscalation: false   # the process can never gain more rights than it started with
+            readOnlyRootFilesystem: true      # the image's files can't be changed while it runs
+            capabilities:
+              drop: ["ALL"]       # remove all special Linux powers; a web app needs none
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:           # writable folders inside the otherwise read-only container
+            - name: state
+              mountPath: /home/domainuser/.domainops   # = DOMAINOPS_HOME: domainops' audit log and DNS cache
+            - name: tmp
+              mountPath: /tmp     # scratch space that some libraries expect to be writable
+          livenessProbe:          # "is it alive?" Layer 2
             httpGet:
               path: /healthz
               port: {{ .Values.pod.target_port }}
-          readinessProbe:
+          readinessProbe:         # "can it take traffic?" Layer 3
             httpGet:
               path: /readyz
               port: {{ .Values.pod.target_port }}
+      volumes:                    # the volumes mounted above
+        - name: state
+          emptyDir: {}            # empty folder created with the pod and deleted with it
+        - name: tmp
+          emptyDir: {}

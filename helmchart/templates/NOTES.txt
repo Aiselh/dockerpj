@@ -1,17 +1,18 @@
-The DevOps demo Flask application has been deployed.
+The Domainops Web Front has been deployed.
 
-Release: {{ .Release.Name }}
-Image:   {{ .Values.pod.image }}:{{ .Values.pod.tag | default .Chart.AppVersion }}
+Release:   {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Image:     {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 
 1. Wait for the Deployment to become ready:
 
-   kubectl rollout status deployment/{{ .Release.Name }}
+   kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ .Release.Name }}
 
 2. Check the application Pods, Service, and ConfigMap:
 
-   kubectl get pods -l app={{ .Release.Name }}
-   kubectl get service {{ .Release.Name }}
-   kubectl get configmap {{ .Release.Name }}-cm
+   kubectl -n {{ .Release.Namespace }} get pods -l app={{ .Release.Name }}
+   kubectl -n {{ .Release.Namespace }} get service {{ .Release.Name }}
+   kubectl -n {{ .Release.Namespace }} get configmap {{ .Release.Name }}-cm
 
 3. Access the application:
 
@@ -22,7 +23,7 @@ Image:   {{ .Values.pod.image }}:{{ .Values.pod.tag | default .Chart.AppVersion 
 
    Ensure an Ingress controller is installed, then check its status:
 
-   kubectl get ingress {{ .Release.Name }} --watch
+   kubectl -n {{ .Release.Namespace }} get ingress {{ .Release.Name }} --watch
 {{- else if eq .Values.service_type "LoadBalancer" }}
    On Minikube, run this command in a separate terminal:
 
@@ -30,21 +31,23 @@ Image:   {{ .Values.pod.image }}:{{ .Values.pod.tag | default .Chart.AppVersion 
 
    Then wait for the external IP:
 
-   kubectl get service {{ .Release.Name }} --watch
+   kubectl -n {{ .Release.Namespace }} get service {{ .Release.Name }} --watch
 {{- else if eq .Values.service_type "NodePort" }}
    On Minikube, get the service URL:
 
-   minikube service {{ .Release.Name }} --url
+   minikube service -n {{ .Release.Namespace }} {{ .Release.Name }} --url
 {{- else }}
    Forward the ClusterIP Service in a separate terminal:
 
-   kubectl port-forward service/{{ .Release.Name }} {{ .Values.pod.port }}:{{ .Values.pod.port }}
+   kubectl -n {{ .Release.Namespace }} port-forward service/{{ .Release.Name }} {{ .Values.pod.port }}:{{ .Values.pod.port }}
 
    Open http://127.0.0.1:{{ .Values.pod.port }}/
 {{- end }}
 
 4. Try the other endpoints by appending these paths to the application URL:
 
-   /healthz   liveness probe
-   /readyz    readiness probe
-   /env       dumps non-sensitive environment variables (demo only)
+   /audit/<domain>        read-only domain audit (add ?format=md for a readable report)
+   /email-auth/<domain>   SPF / DMARC status and advice
+   /healthz               liveness probe
+   /readyz                readiness probe
+   /env                   non-sensitive environment variables (demo only)

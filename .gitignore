@@ -35,3 +35,8 @@ Thumbs.db
 helmchart/charts/
 helmchart/*.tgz
 Chart.lock
+
+# --- Helm values with secrets (never commit) ---
+aws-values.yaml
+ovh-values.yaml
+*-secret-values.yaml
