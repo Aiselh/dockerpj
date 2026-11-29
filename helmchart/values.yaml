@@ -2,18 +2,38 @@
 service_type: ClusterIP
 replicas: 2
 
+image:
+  # Private Docker Hub repo. Jenkins sets the tag: --set image.tag=${BUILD_NUMBER}
+  repository: aidentale2/domainops-web
+  # "latest" unless specified otherwise
+  tag: latest
+  pull_policy: Always
+
+# Lets Kubernetes pull the private image. The secret is created by hand in each namespace
+# (kubectl create secret docker-registry ...) and never stored in git.
+image_pull_secrets:
+  - name: dockerhub-pull
+
 pod:
-  image: demo-app
-  tag: local
-  pull_policy: IfNotPresent
-  target_port: 8080
-  port: 8080
+  target_port: 5001
+  port: 5001
+  # domainuser inside the image; must match the uid in domainops' Dockerfile
+  run_as_user: 10001
+  run_as_group: 10001
+
+resources:
+  requests:
+    cpu: 50m        # 5% of one core: enough for an idle Flask app
+    memory: 128Mi   # starting estimate for Flask + domainops; measure and adjust
+  limits:
+    cpu: 500m       # half a core, room for bursts while an audit runs DNS/TLS checks.
+    memory: 256Mi   # going over the memory limit kills the container (OOMKilled), and Kubernetes restarts it
 
 config:
   # Injected into the container as env vars via the ConfigMap.
-  port: 8080
+  port: 5001
 
 ingress:
   enabled: false
   class_name: nginx
-  host: demo-app.local
+  host: domainops.local

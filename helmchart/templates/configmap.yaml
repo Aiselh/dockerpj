@@ -3,6 +3,6 @@ kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-cm
   labels:
-    {{- include "dockerpj-demo-app.labels" . | nindent 4 }}
+    {{- include "domainops.labels" . | nindent 4 }}
 data:
   PORT: {{ .Values.config.port | quote }}

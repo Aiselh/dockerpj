@@ -1,0 +1,3 @@
+# dev: one replica, reached with kubectl port-forward
+replicas: 1
+service_type: ClusterIP

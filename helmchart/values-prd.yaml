@@ -1,0 +1,7 @@
+# prd: three replicas behind a cloud load balancer, more headroom
+replicas: 3
+service_type: LoadBalancer
+resources:
+  limits:
+    cpu: "1"
+    memory: 512Mi

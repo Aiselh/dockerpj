@@ -6,7 +6,7 @@ kind: Service
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "dockerpj-demo-app.labels" . | nindent 4 }}
+    {{- include "domainops.labels" . | nindent 4 }}
 spec:
   selector:
     app: {{ .Release.Name }}

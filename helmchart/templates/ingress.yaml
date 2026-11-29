@@ -4,7 +4,7 @@ kind: Ingress
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "dockerpj-demo-app.labels" . | nindent 4 }}
+    {{- include "domainops.labels" . | nindent 4 }}
 spec:
   ingressClassName: {{ required "ingress.class_name is required when ingress is enabled" .Values.ingress.class_name | quote }}
   rules:
