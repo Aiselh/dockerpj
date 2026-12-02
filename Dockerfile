@@ -20,13 +20,13 @@ COPY app.py .
 USER domainuser
 
 # Document the port the container listens on
-EXPOSE 8080
+EXPOSE 5001
 
 # Environment variable so the app knows what port to bind to
-ENV PORT=8080
+ENV PORT=5001
 
 # Basic container-level healthcheck (optional, k8s probes usually replace this)
-HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import os,urllib.request as u; u.urlopen('http://localhost:%s/healthz' % os.environ.get('PORT','8080'))" || exit 1
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import os,urllib.request as u; u.urlopen('http://localhost:%s/healthz' % os.environ.get('PORT','5001'))" || exit 1
 
 # The base image starts "domainops serve" (MCP over stdin/stdout); this image runs the web app instead
 ENTRYPOINT []
