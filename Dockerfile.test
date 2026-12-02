@@ -1,0 +1,14 @@
+# Runs the unit tests inside the image the pipeline just built, so the tests check exactly what ships.
+# Usage: docker build -f Dockerfile.test --build-arg IMAGE=<image:tag> .
+ARG IMAGE
+FROM ${IMAGE}
+
+# pytest is only installed in this throwaway test image, never in the image that gets deployed
+USER root
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check pytest==9.2.0
+COPY tests/ /web/tests/
+
+# Run the tests as the same non-root user as production
+USER domainuser
+ENV PYTHONDONTWRITEBYTECODE=1
+RUN python -m pytest -q -p no:cacheprovider /web/tests
