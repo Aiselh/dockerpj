@@ -15,7 +15,7 @@ START_TIME = time.time()
 @app.route("/")
 def index():
     return jsonify({
-        "message": "Hello from domainops: domain health checks as a service!",
+        "message": "Hello from domainops v2: deployed by Jenkins and Argo CD",
         "domainops_version": DOMAINOPS_VERSION,
         "try": ["/audit/<domain>", "/audit/<domain>?format=md", "/email-auth/<domain>"],
         "hostname": socket.gethostname(),
