@@ -11,7 +11,7 @@ WORKDIR /web
 
 # Install dependencies first (better layer caching)
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check -r requirements.txt
 
 # Copy application code
 COPY app.py .
@@ -28,6 +28,8 @@ ENV PORT=5001
 # Basic container-level healthcheck (optional, k8s probes usually replace this)
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import os,urllib.request as u; u.urlopen('http://localhost:%s/healthz' % os.environ.get('PORT','5001'))" || exit 1
 
-# The base image starts "domainops serve" (MCP over stdin/stdout); this image runs the web app instead
+# The base image starts "domainops serve" (MCP over stdin/stdout); this image runs the web app instead.
+# Production server: gunicorn with 2 processes x 4 threads and a 30 s request timeout
+# (Flask's own server is for development only). exec makes gunicorn PID 1, so it receives stop signals.
 ENTRYPOINT []
-CMD ["python", "app.py"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-5001} --workers 2 --threads 4 --timeout 30 --access-logfile - app:app"]

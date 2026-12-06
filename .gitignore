@@ -40,3 +40,15 @@ Chart.lock
 aws-values.yaml
 ovh-values.yaml
 *-secret-values.yaml
+
+# --- Keys, credentials and cluster access (never commit) ---
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+credentials-*
+kubeconfig*
+.kube/
+# --- Pipeline reports ---
+trivy-*.json
+sbom-*.json

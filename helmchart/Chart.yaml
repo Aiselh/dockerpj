@@ -2,5 +2,5 @@ apiVersion: v2
 name: domainops-web
 description: Helm chart for the domainops web front (Flask, read-only domain audits)
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "0.1.1"
