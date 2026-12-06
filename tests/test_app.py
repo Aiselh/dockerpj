@@ -1,9 +1,27 @@
 """Unit tests for the domainops web front.
 
 They run inside the image the pipeline just built (see Dockerfile.test), so they test exactly
-what ships. Nothing here makes network calls: invalid domains are rejected before any lookup."""
+what ships. Nothing here makes network calls: DNS answers are replaced with fixed ones."""
+
+import socket
+
+import pytest
 
 import app as webapp
+
+
+def fake_dns(address):
+    """A stand-in for socket.getaddrinfo that answers every name with one fixed address."""
+    def getaddrinfo(host, port, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+    return getaddrinfo
+
+
+@pytest.fixture(autouse=True)
+def fresh_state(monkeypatch):
+    # Every test starts with an empty rate-limit history and public DNS answers
+    webapp._hits.clear()
+    monkeypatch.setattr(webapp.socket, "getaddrinfo", fake_dns("93.184.216.34"))
 
 
 def client():
@@ -33,11 +51,46 @@ def test_invalid_domains_are_rejected():
         assert "error" in response.get_json()
 
 
-def test_env_hides_credentials(monkeypatch):
+@pytest.mark.parametrize("private_address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "192.168.1.10"])
+def test_domains_pointing_to_private_addresses_are_refused(monkeypatch, private_address):
+    # SSRF defence: a public-looking name that resolves to an internal or metadata address
+    monkeypatch.setattr(webapp.socket, "getaddrinfo", fake_dns(private_address))
+    response = client().get("/audit/example.com")
+    assert response.status_code == 400
+    assert "non-public" in response.get_json()["error"]
+
+
+def test_public_domain_is_audited():
+    response = client().get("/audit/example.com")
+    assert response.status_code == 200
+    assert response.get_json()["domain"] == "example.com"
+
+
+def test_rate_limit(monkeypatch):
+    monkeypatch.setattr(webapp, "RATE_LIMIT_PER_MINUTE", 2)
+    c = client()
+    assert c.get("/audit/example.com").status_code == 200
+    assert c.get("/audit/example.com").status_code == 200
+    assert c.get("/audit/example.com").status_code == 429
+
+
+def test_security_headers():
+    headers = client().get("/healthz").headers
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["X-Frame-Options"] == "DENY"
+    assert "default-src 'none'" in headers["Content-Security-Policy"]
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_config_shows_only_allowlisted_values(monkeypatch):
+    monkeypatch.setenv("PORT", "5001")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "not-a-real-token")
-    monkeypatch.setenv("SMTP_PASSWORD", "not-a-real-password")
-    monkeypatch.setenv("APP_COLOR", "blue")
-    env = client().get("/env").get_json()
-    assert "CLOUDFLARE_API_TOKEN" not in env
-    assert "SMTP_PASSWORD" not in env
-    assert env["APP_COLOR"] == "blue"
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.96.0.1")
+    body = client().get("/config").get_json()
+    assert body["PORT"] == "5001"
+    assert "CLOUDFLARE_API_TOKEN" not in body
+    assert "KUBERNETES_SERVICE_HOST" not in body
+
+
+def test_old_env_endpoint_is_gone():
+    assert client().get("/env").status_code == 404

@@ -39,9 +39,10 @@ pipeline {
             withCredentials([usernamePassword(credentialsId: 'ghcr-read',
                 usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
               sh '''
+                export DOCKER_CONFIG="$(mktemp -d)"      # private, throwaway login store for this step only
+                trap 'rm -rf "$DOCKER_CONFIG"' EXIT       # deleted when the step ends, even on failure
                 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
                 docker build --pull -t "$APP_NAME:$IMAGE_TAG" .
-                docker logout ghcr.io
               '''
             }
           }
@@ -93,6 +94,7 @@ pipeline {
             // The gate before anything leaves this machine
             sh '''
               trivy image --format json --output trivy-image.json "$APP_NAME:$IMAGE_TAG"
+              trivy image --format cyclonedx --output sbom-cyclonedx.json "$APP_NAME:$IMAGE_TAG"   # what's inside the image
               trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 "$APP_NAME:$IMAGE_TAG"
             '''
           }
@@ -102,12 +104,13 @@ pipeline {
             withCredentials([usernamePassword(credentialsId: 'dockerhub',
                 usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_TOKEN')]) {
               sh '''
+                export DOCKER_CONFIG="$(mktemp -d)"      # private, throwaway login store for this step only
+                trap 'rm -rf "$DOCKER_CONFIG"' EXIT
                 echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
                 docker tag "$APP_NAME:$IMAGE_TAG" "$DOCKERHUB_USER/$APP_NAME:$IMAGE_TAG"
                 docker tag "$APP_NAME:$IMAGE_TAG" "$DOCKERHUB_USER/$APP_NAME:latest"
                 docker push "$DOCKERHUB_USER/$APP_NAME:$IMAGE_TAG"
                 docker push "$DOCKERHUB_USER/$APP_NAME:latest"
-                docker logout
               '''
             }
           }
@@ -159,7 +162,7 @@ pipeline {
 
   post {
     always {
-      archiveArtifacts artifacts: 'trivy-*.json', allowEmptyArchive: true   // scan reports, on the build page
+      archiveArtifacts artifacts: 'trivy-*.json, sbom-*.json', allowEmptyArchive: true   // scan reports and SBOM
       sh '''
         docker image rm "$APP_NAME-test:$IMAGE_TAG" >/dev/null 2>&1 || true
         docker logout ghcr.io >/dev/null 2>&1 || true

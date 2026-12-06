@@ -16,6 +16,8 @@ spec:
       labels:
         {{- include "domainops.labels" . | nindent 8 }}
     spec:
+      automountServiceAccountToken: false   # the app never calls the Kubernetes API: no token in the pod
+      enableServiceLinks: false             # don't inject other services' addresses as env vars
       # Only added when image_pull_secrets is set in values: the secret Kubernetes
       # logs in with to pull the private image from Docker Hub
       {{- with .Values.image_pull_secrets }}
@@ -61,6 +63,8 @@ spec:
               port: {{ .Values.pod.target_port }}
       volumes:                    # the volumes mounted above
         - name: state
-          emptyDir: {}            # empty folder created with the pod and deleted with it
+          emptyDir:
+            sizeLimit: 64Mi       # empty folder created with the pod and deleted with it; capped so it can't fill the node
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
