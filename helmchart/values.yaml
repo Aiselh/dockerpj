@@ -37,3 +37,16 @@ ingress:
   enabled: false
   class_name: nginx
   host: domainops.local
+
+network_policy:
+  # Firewall for the app's pods. Needs a network plugin that enforces NetworkPolicy (Calico, Cilium);
+  # minikube's default plugin accepts the policy but does not enforce it.
+  enabled: true
+  # Private and special-purpose ranges the app may never connect to (SSRF defence)
+  blocked_ranges:
+    - 10.0.0.0/8         # private
+    - 172.16.0.0/12      # private (also Docker's default networks)
+    - 192.168.0.0/16     # private (also minikube's network)
+    - 100.64.0.0/10      # carrier-grade NAT
+    - 169.254.0.0/16     # link-local, including cloud metadata (169.254.169.254)
+    - 127.0.0.0/8        # loopback
