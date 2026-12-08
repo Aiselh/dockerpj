@@ -50,4 +50,4 @@ Image:     {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.
    /email-auth/<domain>   SPF / DMARC status and advice
    /healthz               liveness probe
    /readyz                readiness probe
-   /env                   non-sensitive environment variables (demo only)
+   /config                PORT and DOMAINOPS_HOME only (an allowlist)
