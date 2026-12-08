@@ -1,7 +1,8 @@
 """Unit tests for the domainops web front.
 
 They run inside the image the pipeline just built (see Dockerfile.test), so they test exactly
-what ships. Nothing here makes network calls: DNS answers are replaced with fixed ones."""
+what ships. Nothing here makes network calls: DNS answers and domainops' audit functions are
+replaced with fixed ones, so the tests are fast and give the same result every time."""
 
 import socket
 
@@ -17,11 +18,24 @@ def fake_dns(address):
     return getaddrinfo
 
 
+def fake_audit(harness, domain):
+    """A stand-in for domainops' audit: the real one contacts the domain, which a unit test must not."""
+    return {"score": 90, "grade": "A", "report": [], "markdown": f"# Audit of {domain}\n"}
+
+
+def fake_email_auth(harness, domain):
+    """A stand-in for domainops' SPF / DMARC check."""
+    return {"domain": domain, "spf": "pass", "dmarc": "pass", "next_step": "nothing to do"}
+
+
 @pytest.fixture(autouse=True)
 def fresh_state(monkeypatch):
-    # Every test starts with an empty rate-limit history and public DNS answers
+    # Every test starts with an empty rate-limit history, public DNS answers and no real audits
     webapp._hits.clear()
     monkeypatch.setattr(webapp.socket, "getaddrinfo", fake_dns("93.184.216.34"))
+    monkeypatch.setattr(webapp, "Harness", lambda: None)
+    monkeypatch.setattr(webapp.service, "audit_domain", fake_audit)
+    monkeypatch.setattr(webapp.service, "email_auth_status", fake_email_auth)
 
 
 def client():
@@ -62,6 +76,21 @@ def test_domains_pointing_to_private_addresses_are_refused(monkeypatch, private_
 
 def test_public_domain_is_audited():
     response = client().get("/audit/example.com")
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["domain"] == "example.com"
+    assert body["score"] == 90 and body["grade"] == "A"
+
+
+def test_markdown_report():
+    response = client().get("/audit/example.com?format=md")
+    assert response.status_code == 200
+    assert response.mimetype == "text/markdown"
+    assert "example.com" in response.get_data(as_text=True)
+
+
+def test_email_auth():
+    response = client().get("/email-auth/example.com")
     assert response.status_code == 200
     assert response.get_json()["domain"] == "example.com"
 
